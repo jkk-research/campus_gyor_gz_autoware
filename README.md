@@ -54,7 +54,7 @@ colcon build --packages-select-regex campus_gyor_gz
 ### The lanelet2 map of the campus
 
 ```bash
-wget -P ~/.cache/campus_gyor_gz https://raw.githubusercontent.com/jkk-research/lanelet2_maps/refs/heads/main/GyorUni/lanelet2_map_2026_12_03.osm
+wget -P ~/.cache/campus_gyor_gz https://raw.githubusercontent.com/jkk-research/lanelet2_maps/refs/heads/main/GyorUni/lanelet2_map_2026_12_28.osm
 ```
 
 ## 2 First drive
@@ -146,7 +146,7 @@ ros2 launch campus_gyor_gz_autoware autoware.launch.py vehicle:=nissan9
 | `the lanelet2 map is missing` | the `wget` command [above](#the-lanelet2-map-of-the-campus) |
 | RViz2 is light grey instead of black | the theme of Autoware is missing: `ansible-playbook autoware.dev_env.install_rviz_theme --ask-become-pass` in `~/autoware` |
 | slow (the percentage in the corner of Gazebo is the speed against real time) | `traffic_vehicles:=5`, `headless:=true` (without the window of Gazebo) |
-| the car stops for good in the south-west of the campus | see [Limits](#limits) |
+| the car stops for good without an obstacle | is it the lanelet2 map of 2026-12-28? See [Limits](#limits) |
 
 ## Arguments
 
@@ -161,6 +161,10 @@ ros2 launch campus_gyor_gz_autoware autoware.launch.py vehicle:=nissan9
 | `simulator` | `true` | `false`: it runs already, maybe on another computer (with the sensors switched on, if needed) |
 | `autoware` | `true` | `false`: only the simulator and the adapters |
 | `rviz` | `true` | Autoware's RViz2 |
+
+The usual lap round the campus starts in the bay of the Lexus (`start:=-110.29,-151.83,-0.60,-3.04`, where the real one
+stands) or, with the Nissan, behind the give-way sign of the car park (`start:=-84.77,-164.55,-0.95,1.66`), and ends in
+front of the post office (goal at x 30.3, y 5.2, eastwards).
 
 The arguments of the simulator (`headless:=true`, `traffic_vehicles:=20`, `pedestrians:=0`, `traffic:=false` …) and of Autoware's
 launch files work too.
@@ -205,9 +209,8 @@ m, exactly behind): its lidars see only their front.
 
 * On the Jedlik bridge there is little for the lidar to hold on to: the position was up to 0.9 m off along the road there.
 * The cameras are not used.
-* On the road around the south-west of the campus the lanelets are 2.1–2.3 m wide. In its bend at x −148, y −157 the
-  Lexus (1.9 m) reaches over the edge, and `path_optimizer` stops it for good (`enable_outside_drivable_area_stop`);
-  so it does in Autoware's own simulator. Not on the map of 2026-12-28 (`map_path`), whose lanes are wider: on it both
-  cars get round the campus, from the car park or the Lexus bay to the post office.
+* Where the car would reach over the edge of its lane, `path_optimizer` stops it for good
+  (`enable_outside_drivable_area_stop`). The lanelet2 map of 2026-12-28 has no such place on the way round the campus
+  since its `map_version` 24 (third line of the file); older ones have several.
 * It needs a strong computer: on 4 cores (Xeon W-2125) with an RTX A4000, 12 cars and 26 people in the traffic and
   without RViz2 the simulation runs at 0.7 × real time, with `sensors:=true` at 0.6 ×.

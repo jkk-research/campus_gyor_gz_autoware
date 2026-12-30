@@ -39,8 +39,8 @@ CARS = {
                 'base_link_height': '0.33', 'start': '',
                 'switch': 'nissan_sensors', 'lidars': {'ouster': '/nissan9/os_driver/points'}}}
 CACHE = os.path.join(os.path.expanduser('~'), '.cache', 'campus_gyor_gz')
-LANELET = os.path.join(CACHE, 'lanelet2_map_2026_12_03.osm')            # where lanelet.launch.py of the simulator puts it, too
-LANELET_URL = 'https://raw.githubusercontent.com/jkk-research/lanelet2_maps/refs/heads/main/GyorUni/lanelet2_map_2026_12_03.osm'
+LANELET = os.path.join(CACHE, 'lanelet2_map_2026_12_28.osm')            # where lanelet.launch.py of the simulator puts it, too
+LANELET_URL = 'https://raw.githubusercontent.com/jkk-research/lanelet2_maps/refs/heads/main/GyorUni/lanelet2_map_2026_12_28.osm'
 
 
 def share(package, *path):
