@@ -8,6 +8,7 @@ sensors:=true   Autoware gets lidar, IMU, GNSS and wheel speed, and finds out bo
 Arguments of the simulator (traffic_vehicles, headless ...) and of Autoware are handed on.
 """
 import glob
+import math
 import os
 import re
 import sys
@@ -73,14 +74,16 @@ def make_map():
 
 def world_with_start(world, car, start):
     """Copy of the world with the car at its start, so that the traffic leaves this place free. The parking bay of the
-    Lexus goes to the Nissan, which would block a street otherwise."""
+    Lexus goes to the Nissan, which would block a street otherwise, unless the Lexus starts there."""
     def put(model, pose):
         return re.sub(rf'(<uri>model://{model}</uri>.*?<pose>).*?(?=</pose>)', rf'\g<1>{pose}', text, count=1, flags=re.S)
     with open(world) as fh:
         text = fh.read()
-    if car['model'] == 'lexus':
-        text = put('leaf', re.search('<uri>model://lexus</uri>.*?<pose>(.*?)</pose>', text, re.S).group(1))
     x, y, z, yaw = map(float, start.split(','))
+    if car['model'] == 'lexus':
+        bay = re.search('<uri>model://lexus</uri>.*?<pose>(.*?)</pose>', text, re.S).group(1)
+        if math.dist((x, y), map(float, bay.split()[:2])) > 10:
+            text = put('leaf', bay)
     text = put(car['model'], f'{x} {y} {z + car["hub"] + 0.02:.3f} 0 0 {yaw}')
     path = os.path.join(CACHE, 'autoware_world.sdf')
     with open(path, 'w') as fh:

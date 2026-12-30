@@ -156,13 +156,13 @@ ros2 launch campus_gyor_gz_autoware autoware.launch.py vehicle:=nissan9
 | `sensors` | `false` | see [With the sensors](#3-with-the-sensors) |
 | `lidar_detection_model` | `centerpoint` | with `sensors:=true`: `clustering` needs no CUDA, but does not know what is a car; chosen by itself where CenterPoint or its model in `~/autoware_data` is missing |
 | `vehicle_model`, `sensor_model` | those of the car | `sample_vehicle` and `sample_sensor_kit` for the Lexus (the same RX450h); `nissan_vehicle` and `nissan_sensor_kit` for the Nissan, from the branch `nissan_leaf_2.1.1` of [jkk-research/autoware_launch](https://github.com/jkk-research/autoware_launch) |
-| `start` | a place on a lanelet | `x,y,z,yaw` on the road, or `stay`: the Lexus is parked beside the lanelets, where Autoware does not set off. The Nissan, which stands on a street, gets this parking bay |
+| `start` | a place on a lanelet | `x,y,z,yaw` on the road, or `stay`: the Lexus is parked beside the lanelets, where Autoware does not set off. The Nissan, which stands on a street, gets this parking bay, unless the Lexus starts in it |
 | `map_path` | made on its own | folder of an Autoware map with the local coordinates of the campus maps; by default the lanelet2 map above and a point cloud map of the simulated campus (`pointcloud_map.py`, 56 MB in `~/.cache/campus_gyor_gz`, made at the first start) |
 | `simulator` | `true` | `false`: it runs already, maybe on another computer (with the sensors switched on, if needed) |
 | `autoware` | `true` | `false`: only the simulator and the adapters |
 | `rviz` | `true` | Autoware's RViz2 |
 
-The arguments of the simulator (`headless:=true`, `traffic_vehicles:=20`, `traffic:=false` …) and of Autoware's
+The arguments of the simulator (`headless:=true`, `traffic_vehicles:=20`, `pedestrians:=0`, `traffic:=false` …) and of Autoware's
 launch files work too.
 
 ## How it works
@@ -187,21 +187,27 @@ RViz2 the car brakes, and `/<car>/cmd_vel` is free for others.
 ## Measured with `sensors:=true`
 
 Against the truth of the simulator, whose lidars see as badly as the real ones; Lexus: two drives of 0.8 km with 12 and
-30 cars, Nissan: one of 0.9 km with 12. All of them arrived, 4–7 cm from the goal.
+30 cars, Nissan: one of 0.9 km with 12; and each of them one of 1.0 km among 30 pedestrians and 10 cyclists. All of them
+arrived, 4–7 cm from the goal, and touched nobody.
 
 | | Lexus | Nissan |
 |---|---|---|
 | error along / across the road, 95 % | 0.13 m / 0.15 m | 0.09 m / 0.08 m |
 | other cars found within 20 m, at 20–40, 40–60, 60–80 m | 96, 96, 58, 10 % | 53, 17, 3, 0 % |
+| pedestrians found within 10 m, at 10–20, 20–30, 30–40 m | 90, 84, 58, 7 % | 71, 29, 1, 0 % |
+| cyclists found within 10 m, at 10–20, 20–30, 30–40 m | 73, 79, 68, 14 % | 86, 33, 5, 0 % |
 
-The Nissan does not see the cars behind it, its roof is in the way; ahead it finds all up to 20 m.
+Those hidden behind trees, houses and other cars count as not found. The Nissan does not see the cars behind it, its
+roof is in the way; ahead it finds all up to 20 m. The Lexus loses most cars that follow it closely (8 % found at 5–13
+m, exactly behind): its lidars see only their front.
 
 ## Limits
 
 * On the Jedlik bridge there is little for the lidar to hold on to: the position was up to 0.9 m off along the road there.
-* The cameras are not used, and there are no pedestrians in the simulation.
+* The cameras are not used.
 * On the road around the south-west of the campus the lanelets are 2.1–2.3 m wide. In its bend at x −148, y −157 the
   Lexus (1.9 m) reaches over the edge, and `path_optimizer` stops it for good (`enable_outside_drivable_area_stop`);
-  so it does in Autoware's own simulator.
-* It needs a strong computer: on 4 cores (Xeon W-2125) with an RTX A4000, 12 cars in the traffic and without RViz2 the
-  simulation runs at 0.8 × real time, with `sensors:=true` at 0.6 ×.
+  so it does in Autoware's own simulator. Not on the map of 2026-12-28 (`map_path`), whose lanes are wider: on it both
+  cars get round the campus, from the car park or the Lexus bay to the post office.
+* It needs a strong computer: on 4 cores (Xeon W-2125) with an RTX A4000, 12 cars and 26 people in the traffic and
+  without RViz2 the simulation runs at 0.7 × real time, with `sensors:=true` at 0.6 ×.
