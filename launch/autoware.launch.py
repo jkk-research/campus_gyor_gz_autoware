@@ -8,7 +8,6 @@ sensors:=true   Autoware gets lidar, IMU, GNSS and wheel speed, and finds out bo
 Arguments of the simulator (traffic_vehicles, headless ...) and of Autoware are handed on.
 """
 import glob
-import math
 import os
 import re
 import sys
@@ -24,20 +23,22 @@ from launch_ros.actions import Node
 PACKAGE = 'campus_gyor_gz_autoware'
 # the cars of the simulator
 #   model, hub               name in the Gazebo world, height of its origin above the road [m]
-#   vehicle_model ... start  values of the launch arguments. The Lexus is parked beside the lanelets, where Autoware
-#                            does not set off: it gets a start
+#   vehicle_model ...        values of the launch arguments
 #   switch, lidars           argument of the simulator for the sensors of the car, the lidars that Autoware gets
 CARS = {
     'lexus3': {'model': 'lexus', 'hub': 0.386,
                'vehicle_model': 'sample_vehicle', 'sensor_model': 'sample_sensor_kit',      # of Autoware, the same RX450h
-               'base_link_height': '0.0', 'start': '39.0,-59.4,-2.1,-2.153',
+               'base_link_height': '0.0',
                'switch': 'lexus_sensors', 'lidars': {'os_center': '/lexus3/os_center/points',
                                                      'os_left': '/lexus3/os_left/points',
                                                      'os_right': '/lexus3/os_right/points'}},
     'nissan9': {'model': 'leaf', 'hub': 0.300,
                 'vehicle_model': 'nissan_vehicle', 'sensor_model': 'nissan_sensor_kit',     # jkk-research/autoware_launch
-                'base_link_height': '0.33', 'start': '',
+                'base_link_height': '0.33',
                 'switch': 'nissan_sensors', 'lidars': {'ouster': '/nissan9/os_driver/points'}}}
+# x, y, z, yaw: a car park beside the west road, where the car waits that Autoware does not drive. In the bay of the Lexus
+# it would be in the way: Autoware stops for good behind a car with less than 0.3 m beside it
+CAR_PARK = -176.5, -122.0, 0.31, 0.45
 CACHE = os.path.join(os.path.expanduser('~'), '.cache', 'campus_gyor_gz')
 LANELET = os.path.join(CACHE, 'lanelet2_map_2026_12_28.osm')            # where lanelet.launch.py of the simulator puts it, too
 LANELET_URL = 'https://raw.githubusercontent.com/jkk-research/lanelet2_maps/refs/heads/main/GyorUni/lanelet2_map_2026_12_28.osm'
@@ -72,19 +73,19 @@ def make_map():
     return folder
 
 
-def world_with_start(world, car, start):
-    """Copy of the world with the car at its start, so that the traffic leaves this place free. The parking bay of the
-    Lexus goes to the Nissan, which would block a street otherwise, unless the Lexus starts there."""
-    def put(model, pose):
-        return re.sub(rf'(<uri>model://{model}</uri>.*?<pose>).*?(?=</pose>)', rf'\g<1>{pose}', text, count=1, flags=re.S)
+def world_for(world, car, start):
+    """Copy of the world with the other car on the car park and this one at its start, so that the traffic leaves this
+    place free."""
+    def put(car, x, y, z, yaw):
+        pose = f'{x} {y} {z + car["hub"] + 0.02:.3f} 0 0 {yaw}'
+        return re.sub(rf'(<uri>model://{car["model"]}</uri>.*?<pose>).*?(?=</pose>)', rf'\g<1>{pose}', text, count=1, flags=re.S)
     with open(world) as fh:
         text = fh.read()
-    x, y, z, yaw = map(float, start.split(','))
-    if car['model'] == 'lexus':
-        bay = re.search('<uri>model://lexus</uri>.*?<pose>(.*?)</pose>', text, re.S).group(1)
-        if math.dist((x, y), map(float, bay.split()[:2])) > 10:
-            text = put('leaf', bay)
-    text = put(car['model'], f'{x} {y} {z + car["hub"] + 0.02:.3f} 0 0 {yaw}')
+    for other in CARS.values():
+        if other is not car:
+            text = put(other, *CAR_PARK)
+    if start:
+        text = put(car, *map(float, start.split(',')))
     path = os.path.join(CACHE, 'autoware_world.sdf')
     with open(path, 'w') as fh:
         fh.write(text)
@@ -151,9 +152,8 @@ def everything(context):
 
     os.makedirs(CACHE, exist_ok=True)
     car = CARS[value('vehicle')]
-    model, kit, height, start = (value(name) or car[name] for name in ('vehicle_model', 'sensor_model', 'base_link_height', 'start'))
-    if start == 'stay' or not on('simulator') and not value('start'):     # a car that is out already is not called back
-        start = ''
+    model, kit, height = (value(name) or car[name] for name in ('vehicle_model', 'sensor_model', 'base_link_height'))
+    start = value('start').replace('stay', '')         # stay: the same as nothing, it was needed for the Lexus once
     parameters = {'vehicle': value('vehicle'), 'base_link_height': float(height)}
 
     def adapter(name, **more):
@@ -167,9 +167,8 @@ def everything(context):
     if on('simulator'):
         # Autoware has some 130 nodes, and each of them wakes up at every tick of the clock
         arguments = {'rviz': 'false', 'clock_rate': context.launch_configurations.get('clock_rate', '50')}
-        if start:
-            world = context.launch_configurations.get('world', share('campus_gyor_gz_gazebo', 'worlds', 'campus_gyor.sdf'))
-            arguments['world'] = world_with_start(world, car, start)
+        world = context.launch_configurations.get('world', share('campus_gyor_gz_gazebo', 'worlds', 'campus_gyor.sdf'))
+        arguments['world'] = world_for(world, car, start)
         if on('sensors'):
             arguments[car['switch']] = ','.join([context.launch_configurations.get(car['switch'], 'none'), *car['lidars']])
             arguments['gnss_imu_noise'] = context.launch_configurations.get('gnss_imu_noise', 'true')
@@ -208,7 +207,7 @@ def generate_launch_description():
         argument('vehicle_model', '', 'Autoware vehicle model; empty: the one of the car'),
         argument('sensor_model', '', 'Autoware sensor kit; empty: the one of the car'),
         argument('base_link_height', '', 'height of the base_link of vehicle_model above the road [m]; empty: as known'),
-        argument('start', '', 'x,y,z,yaw on the road where the car is put first | stay; empty: a place on a lanelet'),
+        argument('start', '', 'x,y,z,yaw on the road where the car is put first; empty: it stays where the simulator has it'),
         argument('map_path', '', 'folder of an Autoware map; empty: made from the lanelet2 map of the simulator'),
         argument('simulator', 'true', 'start the simulator (false: it runs already)'),
         argument('autoware', 'true', 'start Autoware (false: only the simulator and the adapters)'),

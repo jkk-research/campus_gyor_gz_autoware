@@ -12,7 +12,8 @@ A repository of its own, so that the simulator stays free of Autoware.
 
 ![The Lexus in Gazebo and in Autoware](docs/autoware.jpg)
 
-*The same moment in Gazebo and in Autoware, which finds its way with the lidars of the simulated car.*
+*The same moment from the same place in Gazebo and in Autoware, which finds its way and the others with the lidars of the
+simulated car.*
 
 **Tutorial:** [Install](#1-install) · [First drive](#2-first-drive) · [With the sensors](#3-with-the-sensors) ·
 [The Nissan](#4-the-nissan) · [If something goes wrong](#if-something-goes-wrong)<br>
@@ -67,15 +68,15 @@ source ~/ros2_ws/install/setup.bash
 ros2 launch campus_gyor_gz_autoware autoware.launch.py
 ```
 
-Gazebo opens with the campus and 12 other cars, and RViz2 of Autoware, which looks down on the Lexus. After about a
-minute *Localization | Initialized* is green: ready.
+Gazebo opens with the campus and 12 other cars, and RViz2 of Autoware, which looks down on the Lexus in its parking bay.
+After about a minute *Localization | Initialized* is green: ready.
 
 ![Gazebo and RViz2 after the start](docs/start.jpg)
 
 **Set the goal.** In RViz2 the wheel zooms and the middle mouse button moves the map. Go to where the car shall drive, so
 near that you see both edges of the lane. Then click *2D Goal Pose* (1), press the left button in the middle of the lane,
-drag in the driving direction and let go (2). A good first goal is the one in the picture: from the car straight on, to
-the right before the roundabout, then between the two crossings.
+drag in the driving direction and let go (2). A good first goal is the one in the picture: from the car straight on, then
+behind the bend to the right.
 
 ![Setting the goal](docs/goal.jpg)
 
@@ -83,8 +84,9 @@ the right before the roundabout, then between the two crossings.
 
 ![The route](docs/auto.jpg)
 
-The car sets off, indicates, keeps its distance to the others and gives way. At the goal it says *Routing | Arrived*, in
-red, but that is all right. The next goal can follow at once. *Stop* brings the car to a halt in between, *Auto* lets it go on.
+The car drives back a little, then out of the bay, indicates, keeps its distance to the others and gives way. At the goal
+it says *Routing | Arrived*, in red, but that is all right. The next goal can follow at once. *Stop* brings the car to a
+halt in between, *Auto* lets it go on.
 
 **Look around.** In the *Views* panel of RViz2 (on the right) double click *ThirdPersonFollower* to sit behind the car,
 *TopDownOrtho* to look down again. Set goals only from there: in a slanted view they land beside the place you click on.
@@ -146,6 +148,7 @@ ros2 launch campus_gyor_gz_autoware autoware.launch.py vehicle:=nissan9
 | `the lanelet2 map is missing` | the `wget` command [above](#the-lanelet2-map-of-the-campus) |
 | RViz2 is light grey instead of black | the theme of Autoware is missing: `ansible-playbook autoware.dev_env.install_rviz_theme --ask-become-pass` in `~/autoware` |
 | slow (the percentage in the corner of Gazebo is the speed against real time) | `traffic_vehicles:=5`, `headless:=true` (without the window of Gazebo) |
+| the car does not leave a parking bay, `Not found safe pull out path` in the terminal | Autoware wants a few centimetres more room to the kerb: put the car a little nearer to the road |
 | the car stops for good without an obstacle | is it the lanelet2 map of 2026-12-28? See [Limits](#limits) |
 
 ## Arguments
@@ -156,15 +159,14 @@ ros2 launch campus_gyor_gz_autoware autoware.launch.py vehicle:=nissan9
 | `sensors` | `false` | see [With the sensors](#3-with-the-sensors) |
 | `lidar_detection_model` | `centerpoint` | with `sensors:=true`: `clustering` needs no CUDA, but does not know what is a car; chosen by itself where CenterPoint or its model in `~/autoware_data` is missing |
 | `vehicle_model`, `sensor_model` | those of the car | `sample_vehicle` and `sample_sensor_kit` for the Lexus (the same RX450h); `nissan_vehicle` and `nissan_sensor_kit` for the Nissan, from the branch `nissan_leaf_2.1.1` of [jkk-research/autoware_launch](https://github.com/jkk-research/autoware_launch) |
-| `start` | a place on a lanelet | `x,y,z,yaw` on the road, or `stay`: the Lexus is parked beside the lanelets, where Autoware does not set off. The Nissan, which stands on a street, gets this parking bay, unless the Lexus starts in it |
+| `start` | where the simulator has the car | `x,y,z,yaw` on the road: the car is put there first. The other car always waits on a car park beside the west road, out of the way |
 | `map_path` | made on its own | folder of an Autoware map with the local coordinates of the campus maps; by default the lanelet2 map above and a point cloud map of the simulated campus (`pointcloud_map.py`, 56 MB in `~/.cache/campus_gyor_gz`, made at the first start) |
 | `simulator` | `true` | `false`: it runs already, maybe on another computer (with the sensors switched on, if needed) |
 | `autoware` | `true` | `false`: only the simulator and the adapters |
 | `rviz` | `true` | Autoware's RViz2 |
 
-The usual lap round the campus starts in the bay of the Lexus (`start:=-110.29,-151.83,-0.60,-3.04`, where the real one
-stands) or, with the Nissan, behind the give-way sign of the car park (`start:=-84.77,-164.55,-0.95,1.66`), and ends in
-front of the post office (goal at x 30.3, y 5.2, eastwards).
+The usual lap round the campus starts in the bay of the Lexus or, with the Nissan, behind the give-way sign of the car
+park (`start:=-84.77,-164.55,-0.95,1.66`), and ends in front of the post office (goal at x 30.3, y 5.2, eastwards).
 
 The arguments of the simulator (`headless:=true`, `traffic_vehicles:=20`, `pedestrians:=0`, `traffic:=false` …) and of Autoware's
 launch files work too.
@@ -209,6 +211,7 @@ m, exactly behind): its lidars see only their front.
 
 * On the Jedlik bridge there is little for the lidar to hold on to: the position was up to 0.9 m off along the road there.
 * The cameras are not used.
+* Autoware stops for good behind a car that stands at the side, if less than 0.3 m are free beside it (`obstacle_stop`).
 * Where the car would reach over the edge of its lane, `path_optimizer` stops it for good
   (`enable_outside_drivable_area_stop`). The lanelet2 map of 2026-12-28 has no such place on the way round the campus
   since its `map_version` 24 (third line of the file); older ones have several.
